@@ -1,0 +1,280 @@
+#!/bin/bash
+#
+# find-items - Search products on Chinese e-commerce platforms
+# Version: 1.0.0
+
+VERSION="1.0.0"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Default values
+PLATFORM=""
+PRODUCT=""
+MIN_PRICE=""
+MAX_PRICE=""
+BRAND=""
+SORT=""
+COMMAND="search"
+
+# Platform display names (using case statement for portability)
+get_platform_name() {
+    case "$1" in
+        taobao) echo "淘宝" ;;
+        tmall) echo "天猫" ;;
+        jd) echo "京东" ;;
+        pdd) echo "拼多多" ;;
+        vipshop) echo "唯品会" ;;
+        suning) echo "苏宁易购" ;;
+        meituan) echo "美团" ;;
+        eleme) echo "饿了么" ;;
+        douyin) echo "抖音商城" ;;
+        xiaohongshu) echo "小红书" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# Show help
+show_help() {
+    cat << EOF
+Find Items - 多平台商品搜索工具 v$VERSION
+
+用法: find-items [命令] [选项]
+
+命令:
+  search <商品>     搜索商品
+  compare <商品>    多平台比价
+  deals <商品>      查找优惠
+  help              显示帮助
+
+选项:
+  --platform <平台>  指定平台 (taobao, jd, pdd, vipshop, tmall, suning)
+  --platforms <列表> 多平台，逗号分隔 (用于 compare)
+  --min-price <价格> 最低价格
+  --max-price <价格> 最高价格
+  --brand <品牌>     品牌筛选
+  --sort <排序>      price-asc, price-desc, sales, rating
+
+示例:
+  find-items search "iPhone 16" --platform jd
+  find-items search "运动鞋" --platform taobao --max-price 500 --brand nike
+  find-items compare "MacBook Pro" --platforms taobao,jd,pdd
+  find-items deals "化妆品" --platform vipshop
+
+支持的平台:
+  • 淘宝 (taobao) - 商品最全
+  • 京东 (jd) - 物流最快
+  • 拼多多 (pdd) - 价格最低
+  • 唯品会 (vipshop) - 品牌折扣
+  • 天猫 (tmall) - 官方正品
+  • 苏宁易购 (suning) - 家电数码
+EOF
+}
+
+# Parse arguments
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            search|compare|deals)
+                COMMAND="$1"
+                if [ -n "$2" ] && [[ ! "$2" == --* ]]; then
+                    PRODUCT="$2"
+                    shift 2
+                else
+                    shift
+                fi
+                ;;
+            --platform)
+                PLATFORM="$2"
+                shift 2
+                ;;
+            --platforms)
+                IFS=',' read -ra PLATFORM_LIST <<< "$2"
+                shift 2
+                ;;
+            --min-price)
+                MIN_PRICE="$2"
+                shift 2
+                ;;
+            --max-price)
+                MAX_PRICE="$2"
+                shift 2
+                ;;
+            --brand)
+                BRAND="$2"
+                shift 2
+                ;;
+            --sort)
+                SORT="$2"
+                shift 2
+                ;;
+            help|--help|-h)
+                show_help
+                exit 0
+                ;;
+            --version|-v)
+                echo "find-items v$VERSION"
+                exit 0
+                ;;
+            *)
+                if [ -z "$PRODUCT" ]; then
+                    PRODUCT="$1"
+                fi
+                shift
+                ;;
+        esac
+    done
+}
+
+# Validate product name
+validate_product() {
+    local product="$1"
+    
+    if [ -z "$product" ]; then
+        echo "❌ 错误：请提供商品名称" >&2
+        echo "用法: find-items search <商品名称>" >&2
+        return 1
+    fi
+    
+    if [ ${#product} -gt 100 ]; then
+        echo "❌ 错误：商品名称过长" >&2
+        return 1
+    fi
+    
+    # Check for dangerous characters
+    case "$product" in
+        *\<*|*\>*|*\|*|*\&*|*\;*|*\$*|*\`*|*\\*)
+            echo "❌ 错误：商品名称包含无效字符" >&2
+            return 1
+            ;;
+    esac
+    
+    echo "$product"
+    return 0
+}
+
+# Build search query
+build_query() {
+    local product="$1"
+    local platform="$2"
+    local query=""
+    
+    # Add platform name
+    if [ -n "$platform" ]; then
+        local platform_name=$(get_platform_name "$platform")
+        query="${platform_name} "
+    fi
+    
+    # Add product
+    query="${query}${product}"
+    
+    # Add filters
+    if [ -n "$BRAND" ]; then
+        query="${query} ${BRAND}"
+    fi
+    
+    if [ -n "$MIN_PRICE" ] || [ -n "$MAX_PRICE" ]; then
+        query="${query} 价格"
+        if [ -n "$MIN_PRICE" ]; then
+            query="${query} ${MIN_PRICE}元起"
+        fi
+        if [ -n "$MAX_PRICE" ]; then
+            query="${query} ${MAX_PRICE}元以下"
+        fi
+    fi
+    
+    echo "$query"
+}
+
+# Search single platform
+search_platform() {
+    local platform="$1"
+    local product="$2"
+    
+    local query=$(build_query "$product" "$platform")
+    local platform_display=$(get_platform_name "$platform")
+    
+    echo "🔍 正在 ${platform_display} 搜索: ${product}"
+    echo ""
+    
+    # Output search query for agent to execute
+    echo "【SEARCH_QUERY】${query}"
+    echo ""
+}
+
+# Compare across platforms
+compare_platforms() {
+    local product="$1"
+    local platforms=("${PLATFORM_LIST[@]}")
+    
+    if [ ${#platforms[@]} -eq 0 ]; then
+        # Default platforms for comparison
+        platforms=("taobao" "jd" "pdd")
+    fi
+    
+    echo "🔍 多平台比价: ${product}"
+    echo ""
+    echo "正在查询以下平台:"
+    for p in "${platforms[@]}"; do
+        local name=$(get_platform_name "$p")
+        echo "  • ${name}"
+    done
+    echo ""
+    
+    for platform in "${platforms[@]}"; do
+        search_platform "$platform" "$product"
+    done
+}
+
+# Find deals
+find_deals() {
+    local platform="$1"
+    local product="$2"
+    
+    if [ -z "$platform" ]; then
+        platform="vipshop"
+    fi
+    
+    local platform_display=$(get_platform_name "$platform")
+    
+    echo "🔥 查找 ${platform_display} 优惠: ${product}"
+    echo ""
+    
+    local query="${platform_display} ${product} 优惠 折扣 特价"
+    echo "【SEARCH_QUERY】${query}"
+    echo ""
+}
+
+# Main function
+main() {
+    parse_args "$@"
+    
+    # Validate product
+    PRODUCT=$(validate_product "$PRODUCT")
+    if [ $? -ne 0 ]; then
+        exit 1
+    fi
+    
+    case $COMMAND in
+        search)
+            if [ -n "$PLATFORM" ]; then
+                search_platform "$PLATFORM" "$PRODUCT"
+            else
+                # Default to general search
+                echo "🔍 搜索商品: ${PRODUCT}"
+                echo ""
+                echo "【SEARCH_QUERY】${PRODUCT} 淘宝 京东 价格"
+                echo ""
+            fi
+            ;;
+        compare)
+            compare_platforms "$PRODUCT"
+            ;;
+        deals)
+            find_deals "$PLATFORM" "$PRODUCT"
+            ;;
+        *)
+            show_help
+            ;;
+    esac
+}
+
+main "$@"
