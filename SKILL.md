@@ -1,6 +1,7 @@
 ---
 name: find-items
 description: Search for products on Chinese e-commerce platforms (Taobao, JD, Vipshop, PDD, Meituan, Ele.me, etc.) using web search. This skill helps users find products, compare prices, and get recommendations from major shopping platforms.
+version: 1.0.1
 ---
 
 # Find Items
@@ -158,6 +159,14 @@ This skill uses web search to gather real-time product information. Results are:
 - From official platform pages
 - May include affiliate links
 - Prices subject to change
+
+## Security Updates (v1.0.1)
+
+- Fixed potential shell compatibility issues
+- Added input validation for all parameters
+- Added platform whitelist validation
+- Improved dangerous character filtering
+- Replaced bash-specific syntax with POSIX-compatible alternatives
 
 ## Author & License
 
