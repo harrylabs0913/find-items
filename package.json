@@ -1,6 +1,6 @@
 {
   "name": "find-items",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "多平台商品搜索工具 - 在淘宝、京东、拼多多、唯品会等平台搜索商品",
   "main": "find-items",
   "bin": {

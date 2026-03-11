@@ -1,53 +1,63 @@
-#!/bin/bash
+#!/bin/sh
 #
 # find-items - Search products on Chinese e-commerce platforms
-# Version: 1.0.1
+# Version: 1.0.2
+# Using POSIX sh for maximum compatibility
 
-VERSION="1.0.1"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="1.0.2"
 
 # Default values
 PLATFORM=""
 PRODUCT=""
+PLATFORM_LIST=""
 MIN_PRICE=""
 MAX_PRICE=""
 BRAND=""
 SORT=""
 COMMAND="search"
 
-# Valid platforms
+# Valid platforms (space-separated)
 VALID_PLATFORMS="taobao tmall jd pdd vipshop suning meituan eleme douyin xiaohongshu"
 
 # Platform display names
 get_platform_name() {
     case "$1" in
-        taobao) echo "淘宝" ;;
-        tmall) echo "天猫" ;;
-        jd) echo "京东" ;;
-        pdd) echo "拼多多" ;;
-        vipshop) echo "唯品会" ;;
-        suning) echo "苏宁易购" ;;
-        meituan) echo "美团" ;;
-        eleme) echo "饿了么" ;;
-        douyin) echo "抖音商城" ;;
-        xiaohongshu) echo "小红书" ;;
-        *) echo "$1" ;;
+        taobao) printf '%s' "淘宝" ;;
+        tmall) printf '%s' "天猫" ;;
+        jd) printf '%s' "京东" ;;
+        pdd) printf '%s' "拼多多" ;;
+        vipshop) printf '%s' "唯品会" ;;
+        suning) printf '%s' "苏宁易购" ;;
+        meituan) printf '%s' "美团" ;;
+        eleme) printf '%s' "饿了么" ;;
+        douyin) printf '%s' "抖音商城" ;;
+        xiaohongshu) printf '%s' "小红书" ;;
+        *) printf '%s' "" ;;
     esac
 }
 
 # Validate platform
 is_valid_platform() {
-    local platform="$1"
     case " $VALID_PLATFORMS " in
-        *" $platform "*) return 0 ;;
+        *" $1 "*) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+# Validate string contains only safe characters
+is_safe_string() {
+    case "$1" in
+        *\<*|*\>*|*\|*|*\&*|*\;*|*\$*|*\`*|*\\*|*\!*|*\?*|*\**|*\#*|*\@*|*\~*)
+            return 1
+            ;;
+    esac
+    return 0
 }
 
 # Show help
 show_help() {
     cat << 'EOF'
-Find Items - 多平台商品搜索工具 v1.0.1
+Find Items - 多平台商品搜索工具 v1.0.2
 
 用法: find-items [命令] [选项]
 
@@ -102,8 +112,7 @@ parse_args() {
                 fi
                 PLATFORM="$2"
                 if ! is_valid_platform "$PLATFORM"; then
-                    echo "错误: 无效的平台 '$PLATFORM'" >&2
-                    echo "有效平台: $VALID_PLATFORMS" >&2
+                    echo "错误: 无效的平台" >&2
                     exit 1
                 fi
                 shift 2
@@ -168,168 +177,153 @@ parse_args() {
 
 # Validate product name
 validate_product() {
-    local product="$1"
-    
-    if [ -z "$product" ]; then
+    if [ -z "$1" ]; then
         echo "错误：请提供商品名称" >&2
-        echo "用法: find-items search <商品名称>" >&2
         return 1
     fi
     
-    # Check length
-    local len=0
-    len=$(printf '%s' "$product" | wc -c)
-    if [ "$len" -gt 100 ]; then
+    # Check length (max 100 bytes)
+    if [ "${#1}" -gt 100 ]; then
         echo "错误：商品名称过长" >&2
         return 1
     fi
     
     # Check for dangerous characters
-    case "$product" in
-        *\<*|*\>*|*\|*|*\&*|*\;*|*\$*|*\`*|*\\*)
-            echo "错误：商品名称包含无效字符" >&2
-            return 1
-            ;;
-    esac
+    if ! is_safe_string "$1"; then
+        echo "错误：商品名称包含无效字符" >&2
+        return 1
+    fi
     
-    echo "$product"
     return 0
 }
 
 # Validate brand
 validate_brand() {
-    local brand="$1"
-    if [ -z "$brand" ]; then
+    if [ -z "$1" ]; then
         return 0
     fi
     
-    local len=0
-    len=$(printf '%s' "$brand" | wc -c)
-    if [ "$len" -gt 50 ]; then
+    if [ "${#1}" -gt 50 ]; then
         echo "错误：品牌名称过长" >&2
         return 1
     fi
     
-    case "$brand" in
-        *\<*|*\>*|*\|*|*\&*|*\;*|*\$*|*\`*|*\\*)
-            echo "错误：品牌名称包含无效字符" >&2
-            return 1
-            ;;
-    esac
+    if ! is_safe_string "$1"; then
+        echo "错误：品牌名称包含无效字符" >&2
+        return 1
+    fi
     
     return 0
 }
 
 # Build search query
 build_query() {
-    local product="$1"
-    local platform="$2"
-    local query=""
+    _product="$1"
+    _platform="$2"
+    _query=""
     
     # Add platform name
-    if [ -n "$platform" ]; then
-        local platform_name
-        platform_name=$(get_platform_name "$platform")
-        query="${platform_name} "
+    if [ -n "$_platform" ]; then
+        _platform_name=$(get_platform_name "$_platform")
+        if [ -n "$_platform_name" ]; then
+            _query="${_platform_name} "
+        fi
     fi
     
     # Add product
-    query="${query}${product}"
+    _query="${_query}${_product}"
     
     # Add filters
     if [ -n "$BRAND" ]; then
-        query="${query} ${BRAND}"
+        _query="${_query} ${BRAND}"
     fi
     
     if [ -n "$MIN_PRICE" ] || [ -n "$MAX_PRICE" ]; then
-        query="${query} 价格"
+        _query="${_query} 价格"
         if [ -n "$MIN_PRICE" ]; then
-            query="${query} ${MIN_PRICE}元起"
+            _query="${_query} ${MIN_PRICE}元起"
         fi
         if [ -n "$MAX_PRICE" ]; then
-            query="${query} ${MAX_PRICE}元以下"
+            _query="${_query} ${MAX_PRICE}元以下"
         fi
     fi
     
-    printf '%s' "$query"
+    printf '%s' "$_query"
 }
 
 # Search single platform
 search_platform() {
-    local platform="$1"
-    local product="$2"
+    _platform="$1"
+    _product="$2"
     
-    local query
-    query=$(build_query "$product" "$platform")
-    local platform_display
-    platform_display=$(get_platform_name "$platform")
+    _query=$(build_query "$_product" "$_platform")
+    _platform_display=$(get_platform_name "$_platform")
     
-    printf '🔍 正在 %s 搜索: %s\n' "$platform_display" "$product"
+    if [ -z "$_platform_display" ]; then
+        return
+    fi
+    
+    printf '🔍 正在 %s 搜索: %s\n' "$_platform_display" "$_product"
     printf '\n'
-    printf '【SEARCH_QUERY】%s\n' "$query"
+    printf '【SEARCH_QUERY】%s\n' "$_query"
     printf '\n'
 }
 
 # Compare across platforms
 compare_platforms() {
-    local product="$1"
-    local platforms=""
+    _product="$1"
+    _platforms=""
     
     if [ -n "$PLATFORM_LIST" ]; then
-        platforms="$PLATFORM_LIST"
+        _platforms="$PLATFORM_LIST"
     else
-        platforms="taobao,jd,pdd"
+        _platforms="taobao,jd,pdd"
     fi
     
-    printf '🔍 多平台比价: %s\n' "$product"
+    printf '🔍 多平台比价: %s\n' "$_product"
     printf '\n'
     printf '正在查询以下平台:\n'
     
     # Parse comma-separated platforms
-    local old_ifs
-    old_ifs="$IFS"
-    IFS=','
-    for p in $platforms; do
-        IFS="$old_ifs"
+    echo "$_platforms" | tr ',' '\n' | while IFS= read -r p; do
         if is_valid_platform "$p"; then
-            local name
-            name=$(get_platform_name "$p")
-            printf '  • %s\n' "$name"
+            _name=$(get_platform_name "$p")
+            if [ -n "$_name" ]; then
+                printf '  • %s\n' "$_name"
+            fi
         fi
     done
-    IFS="$old_ifs"
     
     printf '\n'
     
     # Search each platform
-    old_ifs="$IFS"
-    IFS=','
-    for p in $platforms; do
-        IFS="$old_ifs"
+    echo "$_platforms" | tr ',' '\n' | while IFS= read -r p; do
         if is_valid_platform "$p"; then
-            search_platform "$p" "$product"
+            search_platform "$p" "$_product"
         fi
     done
-    IFS="$old_ifs"
 }
 
 # Find deals
 find_deals() {
-    local platform="$1"
-    local product="$2"
+    _platform="$1"
+    _product="$2"
     
-    if [ -z "$platform" ]; then
-        platform="vipshop"
+    if [ -z "$_platform" ]; then
+        _platform="vipshop"
     fi
     
-    local platform_display
-    platform_display=$(get_platform_name "$platform")
+    _platform_display=$(get_platform_name "$_platform")
     
-    printf '🔥 查找 %s 优惠: %s\n' "$platform_display" "$product"
+    if [ -z "$_platform_display" ]; then
+        return
+    fi
+    
+    printf '🔥 查找 %s 优惠: %s\n' "$_platform_display" "$_product"
     printf '\n'
     
-    local query="${platform_display} ${product} 优惠 折扣 特价"
-    printf '【SEARCH_QUERY】%s\n' "$query"
+    _query="${_platform_display} ${_product} 优惠 折扣 特价"
+    printf '【SEARCH_QUERY】%s\n' "$_query"
     printf '\n'
 }
 
@@ -338,8 +332,7 @@ main() {
     parse_args "$@"
     
     # Validate product
-    PRODUCT=$(validate_product "$PRODUCT")
-    if [ $? -ne 0 ]; then
+    if ! validate_product "$PRODUCT"; then
         exit 1
     fi
     
